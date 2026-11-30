@@ -181,17 +181,31 @@ loadVoices();synth.onvoiceschanged=loadVoices;
 setTimeout(()=>{$('warn').style.display=viVoices.length?'none':'block'},1800);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let token=0;
-function say(text){return new Promise(res=>{
-  const u=new SpeechSynthesisUtterance(text);u.lang='vi-VN';
-  const v=viVoices.find(v=>v.name===vsel.value);if(v){u.voice=v;u.lang=v.lang}
-  u.rate=+$('rate').value;
-  let done=false;const fin=()=>{if(!done){done=true;clearTimeout(tm);res()}};
-  u.onend=fin;u.onerror=e=>{diag('朗讀錯誤:'+(e&&e.error||'未知')+(e&&e.error==='language-unavailable'?'(裝置沒有越南語語音,請安裝)':e&&e.error==='synthesis-unavailable'?'(語音引擎無法使用)':''));fin()};
-  u.onstart=()=>diag('');
-  const tm=setTimeout(fin,Math.max(8000,text.length*400));
-  try{synth.resume()}catch(e){}
-  setTimeout(()=>{try{synth.speak(u)}catch(e){diag('speak 失敗:'+e);fin()}},90);
-})}
+function say(text){
+  const sel=viVoices.find(v=>v.name===vsel.value);
+  const cand=[];if(sel)cand.push(sel);
+  viVoices.filter(v=>v!==sel).sort((a,b)=>(b.localService?1:0)-(a.localService?1:0)).forEach(v=>cand.push(v));
+  cand.push(null);
+  const errs=[];
+  const once=v=>new Promise(res=>{
+    const u=new SpeechSynthesisUtterance(text);u.lang=v?v.lang:'vi-VN';if(v)u.voice=v;u.rate=+$('rate').value;
+    let done=false,started=false;const fin=r=>{if(!done){done=true;clearTimeout(tm);res(r)}};
+    u.onstart=()=>{started=true};
+    u.onend=()=>fin('ok');
+    u.onerror=e=>fin(e&&e.error||'error');
+    const tm=setTimeout(()=>fin(started?'ok':'timeout'),Math.max(8000,text.length*400));
+    try{synth.cancel();synth.resume()}catch(e){}
+    setTimeout(()=>{try{synth.speak(u)}catch(e){fin('exception')}},90);
+  });
+  return (async()=>{
+    for(const v of cand){
+      const r=await once(v);
+      if(r==='ok'||r==='canceled'||r==='interrupted'){if(errs.length&&v&&vsel.value!==v.name){vsel.value=v.name}diag('');return}
+      errs.push((v?v.name:'系統預設')+': '+r);
+    }
+    diag('所有語音都失敗:'+errs.join(' | ')+'。請到系統設定安裝 Google 文字轉語音的 Tiếng Việt 語音資料(需連網下載),或把「偏好引擎」換成 Google 文字轉語音。');
+  })();
+}
 function diag(m){let e=$('diag');if(!e){e=document.createElement('div');e.id='diag';e.style.cssText='position:fixed;left:8px;right:8px;bottom:56px;z-index:30;background:#7f1d1d;color:#fff;border-radius:10px;padding:8px 12px;font-size:13px;display:none';document.body.appendChild(e)}e.onclick=()=>diag('');e.textContent=m;e.style.display=m?'block':'none'}
 $('ttsset').onclick=()=>{
  if(!/Android/i.test(navigator.userAgent)){diag('這個功能只在 Android 手機有用。電腦請在系統設定的「語音/朗讀」裡調整。');setTimeout(()=>diag(''),5000);return}
@@ -200,7 +214,7 @@ $('ttsset').onclick=()=>{
  location.href='intent:#Intent;action=com.android.settings.TTS_SETTINGS;end';
  setTimeout(()=>{document.removeEventListener('visibilitychange',f);if(!left){diag(steps);setTimeout(()=>diag(''),12000)}},1800);
 };
-$('testv').onclick=async()=>{const n=viVoices.length;diag('偵測到越南語語音:'+n+' 個'+(n?'('+viVoices.map(v=>v.name+' '+v.lang).join(', ')+')':'(沒有,請先安裝 Tiếng Việt 語音資料)')+'。正在試念…');stopAll();await sleep(150);await say('Xin chào');setTimeout(()=>{if($('diag').textContent.startsWith('偵測'))diag('')},4000)};
+$('testv').onclick=async()=>{const n=viVoices.length;diag('偵測到越南語語音:'+n+' 個'+(n?'('+viVoices.map(v=>v.name+' '+v.lang+(v.localService?' 本機':' 線上')).join(', ')+')':'(沒有,請先安裝 Tiếng Việt 語音資料)')+'。正在試念…');stopAll();await sleep(150);await say('Xin chào');setTimeout(()=>{if($('diag').textContent.startsWith('偵測'))diag('')},4000)};
 function speakWord(t){stopAll();clearHl();const my=++token;setTimeout(()=>say(t),120)}
 function clearHl(){document.querySelectorAll('.playing').forEach(e=>e.classList.remove('playing'));document.querySelectorAll('.hl').forEach(e=>e.classList.remove('hl'));$('nowbar').style.display='none'}
 function seqFor(c){const m=$('mode').value;return c._seq.filter(s=>m==='all'||(m==='q'&&s.k==='q')||(m==='a'&&s.k==='a'))}
