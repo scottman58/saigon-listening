@@ -185,14 +185,14 @@ function say(text){
   const sel=viVoices.find(v=>v.name===vsel.value);
   const cand=[];if(sel)cand.push(sel);
   viVoices.filter(v=>v!==sel).sort((a,b)=>(b.localService?1:0)-(a.localService?1:0)).forEach(v=>cand.push(v));
-  cand.push(null);
+  cand.push(null,'vi','vi_VN');
   const errs=[];
   const once=v=>new Promise(res=>{
-    const u=new SpeechSynthesisUtterance(text);u.lang=v?v.lang:'vi-VN';if(v)u.voice=v;u.rate=+$('rate').value;
+    const u=new SpeechSynthesisUtterance(text);u.lang=typeof v==='string'?v:(v?v.lang:'vi-VN');if(v&&typeof v!=='string')u.voice=v;u.rate=+$('rate').value;
     let done=false,started=false;const fin=r=>{if(!done){done=true;clearTimeout(tm);res(r)}};
     u.onstart=()=>{started=true};
     u.onend=()=>fin('ok');
-    u.onerror=e=>fin(e&&e.error||'error');
+    u.onerror=e=>fin(started?'ok':(e&&e.error||'error'));
     const tm=setTimeout(()=>fin(started?'ok':'timeout'),Math.max(8000,text.length*400));
     try{synth.cancel();synth.resume()}catch(e){}
     setTimeout(()=>{try{synth.speak(u)}catch(e){fin('exception')}},90);
@@ -200,8 +200,8 @@ function say(text){
   return (async()=>{
     for(const v of cand){
       const r=await once(v);
-      if(r==='ok'||r==='canceled'||r==='interrupted'){if(errs.length&&v&&vsel.value!==v.name){vsel.value=v.name}diag('');return}
-      errs.push((v?v.name:'系統預設')+': '+r);
+      if(r==='ok'||r==='canceled'||r==='interrupted'){if(errs.length&&v&&typeof v!=='string'&&vsel.value!==v.name){vsel.value=v.name}diag('');return}
+      errs.push((typeof v==='string'?'lang='+v:v?v.name:'系統預設')+': '+r);
     }
     diag('所有語音都失敗:'+errs.join(' | ')+'。請到系統設定安裝 Google 文字轉語音的 Tiếng Việt 語音資料(需連網下載),或把「偏好引擎」換成 Google 文字轉語音。');
   })();
